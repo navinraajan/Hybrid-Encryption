@@ -1,0 +1,288 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Hybrid Encryption (3DES+AES) • Trace UI</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    body {
+      background: #0f1226; color: #eef0ff;
+      font-family: ui-sans-serif, system-ui, Segoe UI, Roboto;
+      padding: 20px; max-width: 1200px; margin: auto;
+    }
+    h1, h2 {
+      margin-bottom: 10px;
+    }
+    label {
+      display: block; margin-top: 12px; margin-bottom: 4px; font-weight: 600;
+    }
+    input[type=text], select {
+      width: 100%; padding: 10px; border-radius: 10px;
+      border: 1px solid #555; background: #171a36; color: #eef0ff;
+      font-size: 14px;
+    }
+    button {
+      margin-top: 15px; padding: 12px 20px; border-radius: 14px;
+      border: none; background: linear-gradient(90deg, #6ee7ff, #a78bfa, #f472b6);
+      font-weight: 700; cursor: pointer; color: #000;
+      font-size: 16px;
+      box-shadow: 0 6px 18px rgba(110, 231, 255, 0.4);
+      transition: transform 0.15s ease;
+    }
+    button:hover {
+      transform: translateY(-2px);
+    }
+    .flex-row {
+      display: flex; gap: 24px; margin-top: 20px; align-items: flex-start;
+    }
+    .trace-box {
+      background: #161a2e; border-radius: 16px;
+      padding: 16px; flex: 1; min-width: 360px;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.6);
+      overflow-y: auto; max-height: 450px;
+    }
+    .key-block {
+      background: #242b65; padding: 12px 16px;
+      border-radius: 12px; margin-bottom: 12px;
+      font-family: monospace; font-size: 14px;
+      color: #b5b7ff;
+      user-select: all;
+    }
+    table {
+      width: 100%; border-collapse: collapse; font-size: 12px;
+      color: #d1d5ff;
+    }
+    th, td {
+      border: 1px solid #334075; padding: 6px;
+      text-align: center;
+      font-family: monospace;
+    }
+    th {
+      background: #2b356f;
+      font-weight: 600;
+    }
+    .scrollable-pre {
+      background: #1d2147;
+      padding: 10px; border-radius: 12px;
+      font-family: monospace;
+      white-space: nowrap;
+      overflow-x: auto;
+      margin-bottom: 18px;
+      max-height: 130px;
+      overflow-y: auto;
+      color: #eef0ff;
+      user-select: text;
+    }
+  </style>
+</head>
+<body>
+
+<h1>Hybrid Encryption (3DES → AES) • CBC→CBC Trace UI</h1>
+
+<!-- User Inputs for Transaction Details -->
+<label>Name</label>
+<input type="text" id="name" placeholder="Enter name" />
+
+<label>Account Number</label>
+<input type="text" id="account" placeholder="Enter account number" />
+
+<label>Phone Number</label>
+<input type="text" id="phone" placeholder="Enter phone number" />
+
+<label><input type="checkbox" id="storeTemp" /> Store details temporarily</label>
+
+<button onclick="submitTransaction()">Add Transaction for Encryption</button>
+
+<h2>Plaintext(s) to Encrypt</h2>
+<ul id="ptList"></ul>
+
+<button onclick="runHybridTrace()">▶ Run Hybrid Trace Encryption</button>
+
+<h2>Output</h2>
+<div id="output"></div>
+
+<script>
+  let pts = [];
+
+  function submitTransaction() {
+    const name = document.getElementById('name').value.trim();
+    const account = document.getElementById('account').value.trim();
+    const phone = document.getElementById('phone').value.trim();
+    if (!name || !account || !phone) {
+      alert("Please fill in all details.");
+      return;
+    }
+    const timestamp = new Date().toISOString();
+    const obj = { name, account, phone, timestamp };
+    const plaintext = JSON.stringify(obj);
+
+    if (document.getElementById('storeTemp').checked) {
+      sessionStorage.setItem('transactionData', plaintext);
+    }
+
+    pts.push(plaintext);
+    renderPts();
+    clearInputs();
+  }
+
+  function clearInputs() {
+    ['name', 'account', 'phone'].forEach(id => document.getElementById(id).value = "");
+    document.getElementById('storeTemp').checked = false;
+  }
+
+  function renderPts() {
+    const ul = document.getElementById('ptList');
+    ul.innerHTML = pts.map((p, i) =>
+      `<li>
+        <div class="scrollable-pre">${escapeHtml(p)}</div>
+        <button onclick="removePt(${i})" style="margin-bottom: 16px; cursor:pointer;">Remove</button>
+      </li>`).join('');
+  }
+
+  function removePt(i) {
+    pts.splice(i, 1);
+    renderPts();
+  }
+
+  function escapeHtml(s) {
+    return s.replace(/[&<>"']/g, c => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    })[c]);
+  }
+
+  function validate() {
+    if (pts.length === 0) {
+      alert("Add at least one transaction to encrypt.");
+      return null;
+    }
+    // Using fixed keys & IVs for demo - replace with user inputs if needed
+    return {
+      plaintexts: pts,
+      iv_hex: "0011223344556677",
+      keys: {
+        k1_hex: "133457799bbcdff1",
+        k2_hex: "1122334455667788",
+        k3_hex: "aabb09182736ccdd"
+      },
+      aes_key_hex: "000102030405060708090a0b0c0d0e0f",
+      aes_iv_hex: "000102030405060708090a0b0c0d0e0f",
+      hmac_enabled: false,
+      hmac_key_hex: null
+    };
+  }
+
+  async function runHybridTrace() {
+    const body = validate();
+    if (!body) return;
+
+    const out = document.getElementById('output');
+    out.innerHTML = "Encrypting...";
+
+    try {
+      const res = await fetch('http://127.0.0.1:8000/hybrid-trace', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      const data = await res.json();
+
+      out.innerHTML = ""; // clear prior
+
+      (data.results || []).forEach((r, idx) => {
+        const container = document.createElement('div');
+        container.style.marginBottom = '40px';
+
+        container.innerHTML = `
+          <h3>Input #${idx + 1}</h3>
+          <div><strong>Plaintext:</strong> <pre style="max-height:80px;overflow:auto">${escapeHtml(r.input)}</pre></div>
+          <div><strong>Final Ciphertext (hex):</strong> <div class="scrollable-pre">${r.final_cipher_hex}</div></div>
+          <div><strong>Recovered Plaintext (final):</strong> <pre>${escapeHtml(r.recovered_plaintext_utf8)}</pre></div>
+          <div class="flex-row">
+            <div class="trace-box">
+              <h4>3DES Encryption Process</h4>
+              <div class="key-block">
+                <div><strong>K1:</strong> ${r.encryption_3des.k1_hex || ''}</div>
+                <div><strong>K2:</strong> ${r.encryption_3des.k2_hex || ''}</div>
+                <div><strong>K3:</strong> ${r.encryption_3des.k3_hex || ''}</div>
+                <div><strong>3DES IV:</strong> ${r.encryption_3des.iv_hex || ''}</div>
+              </div>
+              ${renderTDESEncrypt(r.encryption_3des)}
+            </div>
+            <div class="trace-box">
+              <h4>AES Encryption Process</h4>
+              <div class="key-block">
+                <div><strong>AES Key:</strong> ${r.encryption_aes.key_hex || ''}</div>
+                <div><strong>AES IV:</strong> ${r.encryption_aes.iv_hex || ''}</div>
+              </div>
+              ${renderAESEncrypt(r.encryption_aes)}
+            </div>
+          </div>
+        `;
+
+        out.appendChild(container);
+      });
+    } catch (err) {
+      out.innerText = `Error: ${err.message || err}`;
+    }
+  }
+
+  function renderTDESEncrypt(enc) {
+    if (!enc || !enc.blocks) return "<div>No 3DES encryption trace available.</div>";
+    return `<table>
+      <thead>
+        <tr>
+          <th>Block</th>
+          <th>IV/PrevCT</th>
+          <th>XOR</th>
+          <th>E(K1)</th>
+          <th>D(K2)</th>
+          <th>E(K3)=CT</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${enc.blocks.map(b => `
+          <tr>
+            <td>${b.block_index}</td>
+            <td><code>${b.iv_or_prev_ct_hex}</code></td>
+            <td><code>${b.xored_hex}</code></td>
+            <td><code>${b.E_K1_hex}</code></td>
+            <td><code>${b.D_K2_hex}</code></td>
+            <td><code>${b.E_K3_hex_cipher_block}</code></td>
+          </tr>`).join('')}
+      </tbody>
+    </table>`;
+  }
+
+  function renderAESEncrypt(enc) {
+    if (!enc || !enc.blocks) return "<div>No AES encryption trace available.</div>";
+    return `<table>
+      <thead>
+        <tr>
+          <th>Block</th>
+          <th>IV/PrevCT</th>
+          <th>XOR</th>
+          <th>AES Enc</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${enc.blocks.map(b => `
+          <tr>
+            <td>${b.block_index}</td>
+            <td><code>${b.iv_or_prev_ct_hex}</code></td>
+            <td><code>${b.xored_hex}</code></td>
+            <td><code>${b.AES_E_hex_cipher_block}</code></td>
+          </tr>`).join('')}
+      </tbody>
+    </table>`;
+  }
+
+  window.onload = () => {
+    const stored = sessionStorage.getItem('transactionData');
+    if (stored) {
+      pts.push(stored);
+      renderPts();
+    }
+  }
+</script>
+</body>
+</html>
